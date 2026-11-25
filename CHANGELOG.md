@@ -2,6 +2,10 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.26] - 2026-11-25
+
+- Fix blog posts attributed to wrong author
+- Blog create now uses the logged-in session user instead of findFirst(); corrected existing Thanksgiving 2026 post attribution
 ## [3.1.25] - 2025-11-10
 
 - Fix username case-sensitivity

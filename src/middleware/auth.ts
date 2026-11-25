@@ -22,6 +22,25 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
   next();
 };
 
+// Middleware to require authentication for JSON API endpoints
+export const requireAuthApi = (req: Request, res: Response, next: NextFunction): void => {
+  if (!req.session || !req.session.userId) {
+    logger.debug('API authentication required', {
+      hasSession: !!req.session,
+      userId: req.session?.userId,
+      sessionId: req.sessionID,
+      originalUrl: req.originalUrl
+    });
+    res.status(401).json({
+      success: false,
+      message: 'Authentication required'
+    });
+    return;
+  }
+
+  next();
+};
+
 // Middleware to add user info to locals for templates
 export const addUserToLocals = (req: Request, res: Response, next: NextFunction) => {
   if (req.session && req.session.userId) {

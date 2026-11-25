@@ -448,7 +448,8 @@ class BlogComponent {
 
             const response = await fetch(`/api/events/${this.eventId}/blog-posts`, {
                 method: 'POST',
-                body: formData
+                body: formData,
+                credentials: 'include'
             });
 
             const result = await response.json();
@@ -721,7 +722,8 @@ class BlogComponent {
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(updateData)
+                body: JSON.stringify(updateData),
+                credentials: 'include'
             });
 
             const result = await response.json();
@@ -784,7 +786,8 @@ class BlogComponent {
             console.log('Sending PUT request to:', `/api/blog-posts/${blogPostId}`);
             const response = await fetch(`/api/blog-posts/${blogPostId}`, {
                 method: 'PUT',
-                body: formData
+                body: formData,
+                credentials: 'include'
             });
 
             const result = await response.json();
@@ -854,7 +857,8 @@ class BlogComponent {
         try {
             console.log('Making DELETE request to:', `/api/blog-posts/${blogPostId}`);
             const response = await fetch(`/api/blog-posts/${blogPostId}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                credentials: 'include'
             });
 
             console.log('Response status:', response.status);

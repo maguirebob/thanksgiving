@@ -29,7 +29,7 @@ import {
   getEventBlogPosts,
   createEventBlogPost,
   getBlogPost,
-  updateBlogPost,
+  updateBlogPostText,
   deleteBlogPost,
   searchBlogPosts,
   getBlogPostsByTag
@@ -41,14 +41,15 @@ describe('Blog Controller', () => {
   let mockResponse: Partial<Response>;
 
   beforeEach(() => {
-    // Create a new mock PrismaClient instance for each test
+    // Use the PrismaClient instance created by the controller module
     const { PrismaClient } = require('@prisma/client');
-    prisma = new PrismaClient();
+    prisma = (PrismaClient as jest.Mock).mock.instances[0] || new PrismaClient();
     
     mockRequest = {
       params: {},
       query: {},
-      body: {}
+      body: {},
+      session: { userId: 10 } as any
     };
     mockResponse = {
       status: jest.fn().mockReturnThis(),
@@ -213,15 +214,38 @@ describe('Blog Controller', () => {
       };
 
       prisma.event.findUnique.mockResolvedValue(mockEvent);
+      prisma.user.findUnique.mockResolvedValue({ user_id: 10, username: 'testuser' });
       prisma.blogPost.create.mockResolvedValue(mockBlogPost);
 
       await createEventBlogPost(mockRequest as Request, mockResponse as Response);
 
+      expect(prisma.blogPost.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ user_id: 10 })
+        })
+      );
       expect(mockResponse.status).toHaveBeenCalledWith(201);
       expect(mockResponse.json).toHaveBeenCalledWith({
         success: true,
         message: 'Blog post created successfully',
         data: mockBlogPost
+      });
+    });
+
+    it('should return 401 when user is not authenticated', async () => {
+      mockRequest.params = { eventId: '1' };
+      mockRequest.body = {
+        title: 'New Blog Post',
+        content: 'Blog content'
+      };
+      mockRequest.session = {} as any;
+
+      await createEventBlogPost(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(401);
+      expect(mockResponse.json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Authentication required'
       });
     });
 
@@ -268,13 +292,15 @@ describe('Blog Controller', () => {
       };
 
       prisma.event.findUnique.mockResolvedValue(mockEvent);
+      prisma.user.findUnique.mockResolvedValue({ user_id: 10, username: 'testuser' });
       prisma.blogPost.create.mockResolvedValue(mockBlogPost);
 
       await createEventBlogPost(mockRequest as Request, mockResponse as Response);
 
       expect(prisma.blogPost.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          tags: ['tag1', 'tag2']
+          tags: ['tag1', 'tag2'],
+          user_id: 10
         }),
         select: expect.any(Object)
       });
@@ -292,6 +318,7 @@ describe('Blog Controller', () => {
       };
 
       prisma.event.findUnique.mockResolvedValue(mockEvent);
+      prisma.user.findUnique.mockResolvedValue({ user_id: 10, username: 'testuser' });
       prisma.blogPost.create.mockResolvedValue(mockBlogPost);
 
       await createEventBlogPost(mockRequest as Request, mockResponse as Response);
@@ -356,7 +383,7 @@ describe('Blog Controller', () => {
     });
   });
 
-  describe('updateBlogPost', () => {
+  describe('updateBlogPostText', () => {
     it('should update a blog post successfully', async () => {
       const existingBlogPost = {
         blog_post_id: 1,
@@ -386,7 +413,7 @@ describe('Blog Controller', () => {
       prisma.blogPost.findUnique.mockResolvedValue(existingBlogPost);
       prisma.blogPost.update.mockResolvedValue(updatedBlogPost);
 
-      await updateBlogPost(mockRequest as Request, mockResponse as Response);
+      await updateBlogPostText(mockRequest as Request, mockResponse as Response);
 
       expect(mockResponse.status).toHaveBeenCalledWith(200);
       expect(mockResponse.json).toHaveBeenCalledWith({
@@ -402,7 +429,7 @@ describe('Blog Controller', () => {
 
       prisma.blogPost.findUnique.mockResolvedValue(null);
 
-      await updateBlogPost(mockRequest as Request, mockResponse as Response);
+      await updateBlogPostText(mockRequest as Request, mockResponse as Response);
 
       expect(mockResponse.status).toHaveBeenCalledWith(404);
       expect(mockResponse.json).toHaveBeenCalledWith({
@@ -427,7 +454,7 @@ describe('Blog Controller', () => {
       prisma.blogPost.findUnique.mockResolvedValue(existingBlogPost);
       prisma.blogPost.update.mockResolvedValue({});
 
-      await updateBlogPost(mockRequest as Request, mockResponse as Response);
+      await updateBlogPostText(mockRequest as Request, mockResponse as Response);
 
       expect(prisma.blogPost.update).toHaveBeenCalledWith({
         where: { blog_post_id: 1 },

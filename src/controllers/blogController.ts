@@ -143,24 +143,27 @@ export const createEventBlogPost = async (req: Request, res: Response): Promise<
       return;
     }
 
-    // For now, we'll use a default user ID (in a real app, this would come from auth)
-    // Find the first available user or create a default one
-    let defaultUser = await prisma.user.findFirst();
-    if (!defaultUser) {
-      // Create a default user if none exists
-      const bcrypt = require('bcryptjs');
-      defaultUser = await prisma.user.create({
-        data: {
-          username: 'default_user',
-          email: 'default@example.com',
-          password_hash: await bcrypt.hash('defaultpassword', 10),
-          role: 'user' as any,
-          first_name: 'Default',
-          last_name: 'User'
-        }
+    // Attribute the post to the authenticated user
+    const sessionUserId = req.session?.userId;
+    if (!sessionUserId) {
+      res.status(401).json({
+        success: false,
+        message: 'Authentication required'
       });
+      return;
     }
-    const defaultUserId = defaultUser.user_id;
+
+    const author = await prisma.user.findUnique({
+      where: { user_id: sessionUserId }
+    });
+    if (!author) {
+      res.status(401).json({
+        success: false,
+        message: 'Authenticated user not found'
+      });
+      return;
+    }
+    const authorUserId = author.user_id;
 
     // Parse tags if they're a string
     let parsedTags: string[] = [];
@@ -213,7 +216,7 @@ export const createEventBlogPost = async (req: Request, res: Response): Promise<
     const newBlogPost = await prisma.blogPost.create({
       data: {
         event_id: parseInt(eventId, 10),
-        user_id: defaultUserId,
+        user_id: authorUserId,
         title,
         content,
         excerpt: null, // Remove excerpt field as requested

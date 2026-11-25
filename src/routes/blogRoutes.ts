@@ -11,7 +11,7 @@ import {
 } from '../controllers/blogController';
 import { uploadMultipleBlogImages, handleUploadError } from '../middleware/s3Upload';
 import s3Service from '../services/s3Service';
-// import { requireAuth } from '../middleware/auth'; // Temporarily disabled for testing
+import { requireAuthApi } from '../middleware/auth';
 
 const router = Router();
 
@@ -19,19 +19,19 @@ const router = Router();
 router.get('/events/:eventId/blog-posts', getEventBlogPosts);
 
 // Create a new blog post for an event
-router.post('/events/:eventId/blog-posts', uploadMultipleBlogImages, handleUploadError, createEventBlogPost);
+router.post('/events/:eventId/blog-posts', requireAuthApi, uploadMultipleBlogImages, handleUploadError, createEventBlogPost);
 
 // Get a single blog post by ID
 router.get('/blog-posts/:blogPostId', getBlogPost);
 
 // Update blog post text fields only (no images)
-router.put('/blog-posts/:blogPostId/text', updateBlogPostText);
+router.put('/blog-posts/:blogPostId/text', requireAuthApi, updateBlogPostText);
 
 // Update blog post with images (text + images)
-router.put('/blog-posts/:blogPostId', uploadMultipleBlogImages, handleUploadError, updateBlogPostWithImages);
+router.put('/blog-posts/:blogPostId', requireAuthApi, uploadMultipleBlogImages, handleUploadError, updateBlogPostWithImages);
 
 // Delete a blog post by ID
-router.delete('/blog-posts/:blogPostId', deleteBlogPost);
+router.delete('/blog-posts/:blogPostId', requireAuthApi, deleteBlogPost);
 
 // Search blog posts
 router.get('/blog-posts/search', searchBlogPosts);
