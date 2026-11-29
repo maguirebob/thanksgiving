@@ -2,6 +2,10 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.27] - 2026-11-29
+
+- Fix typo in Story Behind the Tradition
+- Correct 'ather apartment' to 'at her apartment' on the homepage story section
 ## [3.1.26] - 2026-11-25
 
 - Fix blog posts attributed to wrong author
