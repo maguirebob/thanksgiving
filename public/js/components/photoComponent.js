@@ -43,7 +43,7 @@ class PhotoComponent {
                         </h3>
                         <div class="photo-controls">
                             <button class="btn btn-primary me-2" id="uploadPhotoBtn">
-                                <i class="fas fa-upload me-2"></i>Upload Photo
+                                <i class="fas fa-upload me-2"></i>Upload Photos
                             </button>
                             <button class="btn btn-success" id="takePhotoBtn">
                                 <i class="fas fa-camera me-2"></i>Take Photo
@@ -124,26 +124,26 @@ class PhotoComponent {
             <div id="photoUploadModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); z-index: 10000; align-items: center; justify-content: center;">
                 <div style="background: white; padding: 2rem; border-radius: 8px; max-width: 600px; width: 90%; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
                     <h3 style="color: var(--primary-black); margin-bottom: 1rem; font-family: 'Playfair Display', Georgia, serif;">
-                        <i class="fas fa-upload me-2"></i>Upload Photo
+                        <i class="fas fa-upload me-2"></i>Upload Photos
                     </h3>
                     
                     <form id="photoUploadForm" enctype="multipart/form-data">
                         <div class="mb-3">
-                            <label for="photoFile" class="form-label">Select Photo</label>
-                            <input type="file" class="form-control" id="photoFile" accept="image/*" required>
-                            <div class="form-text">Supported formats: JPEG, PNG, GIF, WebP (Max 10MB)</div>
+                            <label for="photoFile" class="form-label">Select Photos</label>
+                            <input type="file" class="form-control" id="photoFile" name="photos" accept="image/*" multiple required>
+                            <div class="form-text">Select one or more images. JPEG, PNG, GIF, WebP — max 10MB each, up to 25 files.</div>
                         </div>
                         
                         <div class="mb-3">
                             <label for="photoCaption" class="form-label">Caption</label>
                             <input type="text" class="form-control" id="photoCaption" 
-                                   placeholder="Short caption for this photo">
+                                   placeholder="Optional caption applied to all selected photos">
                         </div>
                         
                         <div class="mb-3">
                             <label for="photoDescription" class="form-label">Description</label>
                             <textarea class="form-control" id="photoDescription" rows="3" 
-                                      placeholder="Describe this photo..."></textarea>
+                                      placeholder="Optional description applied to all selected photos"></textarea>
                         </div>
                         
                         <div class="mb-3">
@@ -152,15 +152,13 @@ class PhotoComponent {
                                 <option value="individual">Individual Photo</option>
                                 <option value="page">Page Photo</option>
                             </select>
-                            <div class="form-text">Choose how this photo will be displayed in the journal</div>
+                            <div class="form-text">Applied to all photos in this upload</div>
                         </div>
 
-                        <!-- Image Preview -->
+                        <!-- Image Previews -->
                         <div id="photoPreview" class="mb-3" style="display: none;">
-                            <label class="form-label">Preview</label>
-                            <div class="text-center">
-                                <img id="photoPreviewImg" class="img-thumbnail" style="max-width: 200px; max-height: 200px;">
-                            </div>
+                            <label class="form-label" id="photoPreviewLabel">Preview</label>
+                            <div id="photoPreviewGrid" class="d-flex flex-wrap gap-2"></div>
                         </div>
                         
                         <div class="d-flex gap-2 justify-content-end">
@@ -170,7 +168,7 @@ class PhotoComponent {
                             </button>
                             <button type="submit" class="btn-view-details" id="uploadPhotoSubmitBtn">
                                 <i class="fas fa-upload me-2"></i>
-                                Upload Photo
+                                Upload Photos
                             </button>
                         </div>
                     </form>
@@ -214,47 +212,7 @@ class PhotoComponent {
             uploadForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                
-                const formData = new FormData();
-                const fileInput = document.getElementById('photoFile');
-                const descriptionInput = document.getElementById('photoDescription');
-                const captionInput = document.getElementById('photoCaption');
-                const photoTypeInput = document.getElementById('photoType');
-                
-                if (!fileInput.files[0]) {
-                    alert('Please select a photo file');
-                    return;
-                }
-                
-                if (!photoTypeInput) {
-                    alert('Photo type field not found. Please refresh the page.');
-                    return;
-                }
-                
-                formData.append('photo', fileInput.files[0]);
-                formData.append('description', descriptionInput.value || '');
-                formData.append('caption', captionInput.value || '');
-                formData.append('photo_type', photoTypeInput.value);
-                
-                try {
-                    const response = await fetch(`/api/events/${this.eventId}/photos`, {
-                        method: 'POST',
-                        body: formData
-                    });
-                    
-                    const result = await response.json();
-                    
-                    if (result.success) {
-                        alert('Photo uploaded successfully!');
-                        this.closeUploadModal();
-                        this.loadPhotos(); // Refresh photo list
-                    } else {
-                        alert('Upload failed: ' + result.message);
-                    }
-                } catch (error) {
-                    console.error('Upload error:', error);
-                    alert('Upload failed: ' + error.message);
-                }
+                await this.handleUpload();
             });
         }
 
@@ -279,13 +237,9 @@ class PhotoComponent {
 
         // Upload form events
         const photoFile = document.getElementById('photoFile');
-        const uploadSubmitBtn = document.getElementById('uploadPhotoSubmitBtn');
 
         if (photoFile) {
             photoFile.addEventListener('change', (e) => this.handleFilePreview(e));
-        }
-        if (uploadSubmitBtn) {
-            uploadSubmitBtn.addEventListener('click', () => this.handleUpload());
         }
         
         this.eventsBound = true;
@@ -499,17 +453,58 @@ class PhotoComponent {
     }
 
     handleFilePreview(event) {
-        const file = event.target.files[0];
+        const files = Array.from(event.target.files || []);
         const preview = document.getElementById('photoPreview');
-        const previewImg = document.getElementById('photoPreviewImg');
+        const previewGrid = document.getElementById('photoPreviewGrid');
+        const previewLabel = document.getElementById('photoPreviewLabel');
+        const submitBtn = document.getElementById('uploadPhotoSubmitBtn');
 
-        if (file && preview && previewImg) {
+        if (!preview || !previewGrid) return;
+
+        previewGrid.innerHTML = '';
+
+        if (files.length === 0) {
+            preview.style.display = 'none';
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-upload me-2"></i>Upload Photos';
+            }
+            return;
+        }
+
+        if (previewLabel) {
+            previewLabel.textContent = files.length === 1
+                ? 'Preview (1 photo)'
+                : `Preview (${files.length} photos)`;
+        }
+
+        files.slice(0, 12).forEach((file) => {
             const reader = new FileReader();
             reader.onload = (e) => {
-                previewImg.src = e.target.result;
-                preview.style.display = 'block';
+                const img = document.createElement('img');
+                img.src = e.target.result;
+                img.alt = file.name;
+                img.title = file.name;
+                img.className = 'img-thumbnail';
+                img.style.width = '88px';
+                img.style.height = '88px';
+                img.style.objectFit = 'cover';
+                previewGrid.appendChild(img);
             };
             reader.readAsDataURL(file);
+        });
+
+        if (files.length > 12) {
+            const more = document.createElement('div');
+            more.className = 'text-muted small d-flex align-items-center';
+            more.textContent = `+${files.length - 12} more`;
+            previewGrid.appendChild(more);
+        }
+
+        preview.style.display = 'block';
+        if (submitBtn) {
+            submitBtn.innerHTML = files.length === 1
+                ? '<i class="fas fa-upload me-2"></i>Upload Photo'
+                : `<i class="fas fa-upload me-2"></i>Upload ${files.length} Photos`;
         }
     }
 
@@ -519,9 +514,15 @@ class PhotoComponent {
         const descriptionInput = document.getElementById('photoDescription');
         const photoTypeInput = document.getElementById('photoType');
         const submitBtn = document.getElementById('uploadPhotoSubmitBtn');
+        const files = Array.from(fileInput?.files || []);
 
-        if (!fileInput.files[0]) {
-            this.showError('Please select a photo to upload');
+        if (files.length === 0) {
+            this.showError('Please select at least one photo to upload');
+            return;
+        }
+
+        if (files.length > 25) {
+            this.showError('Please select 25 photos or fewer at a time');
             return;
         }
 
@@ -530,8 +531,14 @@ class PhotoComponent {
             return;
         }
 
+        const oversized = files.filter((file) => file.size > 10 * 1024 * 1024);
+        if (oversized.length > 0) {
+            this.showError(`These files are over 10MB: ${oversized.map((f) => f.name).join(', ')}`);
+            return;
+        }
+
         const formData = new FormData();
-        formData.append('photo', fileInput.files[0]);
+        files.forEach((file) => formData.append('photos', file));
         if (captionInput.value) formData.append('caption', captionInput.value);
         if (descriptionInput.value) formData.append('description', descriptionInput.value);
         formData.append('photo_type', photoTypeInput.value);
@@ -539,19 +546,23 @@ class PhotoComponent {
         // Disable submit button
         if (submitBtn) {
             submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Uploading...';
+            submitBtn.innerHTML = `<i class="fas fa-spinner fa-spin me-2"></i>Uploading ${files.length}...`;
         }
 
         try {
             const response = await fetch(`/api/events/${this.eventId}/photos`, {
                 method: 'POST',
-                body: formData
+                body: formData,
+                credentials: 'same-origin'
             });
 
             const result = await response.json();
 
             if (result.success) {
-                this.showSuccess('Photo uploaded successfully!');
+                const count = result.data?.photos?.length || files.length;
+                this.showSuccess(count === 1
+                    ? 'Photo uploaded successfully!'
+                    : `${count} photos uploaded successfully!`);
                 this.closeUploadModal();
                 this.loadPhotos(this.currentPage);
             } else {
@@ -564,7 +575,7 @@ class PhotoComponent {
             // Re-enable submit button
             if (submitBtn) {
                 submitBtn.disabled = false;
-                submitBtn.innerHTML = '<i class="fas fa-upload me-2"></i>Upload Photo';
+                submitBtn.innerHTML = '<i class="fas fa-upload me-2"></i>Upload Photos';
             }
         }
     }
@@ -578,7 +589,10 @@ class PhotoComponent {
 
         // Reset form
         document.getElementById('photoUploadForm').reset();
-        document.getElementById('photoPreview').style.display = 'none';
+        const preview = document.getElementById('photoPreview');
+        const previewGrid = document.getElementById('photoPreviewGrid');
+        if (preview) preview.style.display = 'none';
+        if (previewGrid) previewGrid.innerHTML = '';
     }
 
     viewPhoto(photoId, caption, description) {

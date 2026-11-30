@@ -2,6 +2,9 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.32] - 2026-11-30
+
+- Allow uploading multiple event photos at once (up to 25)
 ## [3.1.31] - 2026-11-30
 
 - Include blog featured and additional images in the photo carousel

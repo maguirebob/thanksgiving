@@ -88,6 +88,15 @@ const s3Upload = multer({
 export const uploadSinglePhoto = s3Upload.single('photo');
 
 /**
+ * Middleware for event photo uploads
+ * Accepts a single `photo` (camera/legacy) and/or multiple `photos`
+ */
+export const uploadEventPhotos = s3Upload.fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'photos', maxCount: 25 }
+]);
+
+/**
  * Middleware for single menu image upload
  */
 export const uploadSingleMenu = s3Upload.single('menu_image');

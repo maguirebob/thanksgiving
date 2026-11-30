@@ -1,14 +1,34 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import s3Service from '../services/s3Service';
-import { uploadSinglePhoto, handleUploadError } from '../middleware/s3Upload';
+import { uploadSinglePhoto, uploadEventPhotos, handleUploadError } from '../middleware/s3Upload';
 import path from 'path';
 import fs from 'fs';
 
 const prisma = new PrismaClient();
 
 // Export S3 upload middleware
-export { uploadSinglePhoto, handleUploadError };
+export { uploadSinglePhoto, uploadEventPhotos, handleUploadError };
+
+function getUploadedPhotoFiles(req: Request): Express.Multer.File[] {
+  const files: Express.Multer.File[] = [];
+
+  if (req.files && !Array.isArray(req.files)) {
+    const byField = req.files as { [fieldname: string]: Express.Multer.File[] };
+    if (byField['photo']?.length) {
+      files.push(...byField['photo']);
+    }
+    if (byField['photos']?.length) {
+      files.push(...byField['photos']);
+    }
+  } else if (Array.isArray(req.files)) {
+    files.push(...req.files);
+  } else if (req.file) {
+    files.push(req.file);
+  }
+
+  return files;
+}
 
 /**
  * Get all photos for a specific event
@@ -103,30 +123,15 @@ export const getEventPhotos = async (req: Request, res: Response): Promise<void>
 };
 
 /**
- * Upload a new photo for an event
+ * Upload one or more photos for an event
  * POST /api/events/:eventId/photos
+ * Accepts field `photo` (single) and/or `photos` (multiple)
  */
 export const uploadEventPhoto = async (req: Request, res: Response): Promise<void> => {
   try {
     console.log('=== PHOTO UPLOAD DEBUG START ===');
     console.log('Request params:', req.params);
     console.log('Request body:', req.body);
-    console.log('Request file:', req.file ? {
-      filename: req.file.filename,
-      originalname: req.file.originalname,
-      size: req.file.size,
-      mimetype: req.file.mimetype,
-      fieldname: req.file.fieldname,
-      location: (req.file as any).location,
-      key: (req.file as any).key
-    } : 'NO FILE');
-    console.log('Environment:', {
-      NODE_ENV: process.env["NODE_ENV"],
-      S3_BUCKET_NAME: process.env["S3_BUCKET_NAME"],
-      AWS_REGION: process.env["AWS_REGION"],
-      AWS_ACCESS_KEY_ID: process.env["AWS_ACCESS_KEY_ID"] ? 'SET' : 'NOT SET',
-      AWS_SECRET_ACCESS_KEY: process.env["AWS_SECRET_ACCESS_KEY"] ? 'SET' : 'NOT SET'
-    });
 
     const { eventId } = req.params;
     if (!eventId) {
@@ -168,15 +173,15 @@ export const uploadEventPhoto = async (req: Request, res: Response): Promise<voi
     }
     console.log('Event found:', { event_id: event.event_id, event_name: event.event_name });
 
-    // Check if file was uploaded
-    if (!req.file) {
+    const uploadedFiles = getUploadedPhotoFiles(req);
+    if (uploadedFiles.length === 0) {
       console.log('ERROR: No file in request');
       console.log('Request body keys:', Object.keys(req.body));
       console.log('Request files:', req.files);
       res.status(400).json({
         success: false,
         message: 'No photo file provided',
-        debug: { 
+        debug: {
           hasFile: !!req.file,
           bodyKeys: Object.keys(req.body),
           files: req.files
@@ -185,70 +190,73 @@ export const uploadEventPhoto = async (req: Request, res: Response): Promise<voi
       return;
     }
 
-    console.log('File validation passed, processing upload...');
+    console.log(`File validation passed, processing ${uploadedFiles.length} upload(s)...`);
 
-    // Extract filename from S3 key or use original name
-    const s3Key = (req.file as any).key;
-    const filename = s3Key ? s3Key.split('/').pop() : req.file.originalname;
-    console.log('Extracted filename:', filename);
+    const photoSelect = {
+      photo_id: true,
+      filename: true,
+      original_filename: true,
+      description: true,
+      caption: true,
+      photo_type: true,
+      taken_date: true,
+      file_size: true,
+      mime_type: true,
+      s3_url: true,
+      created_at: true
+    } as const;
 
-    if (!s3Key) {
-      console.log('ERROR: No S3 key found in file object');
-      res.status(500).json({
-        success: false,
-        message: 'File upload failed - no S3 key',
-        debug: { file: req.file }
-      });
-      return;
-    }
+    const createdPhotos = [];
+    for (const file of uploadedFiles) {
+      const s3Key = (file as any).key as string | undefined;
+      const s3Url = (file as any).location as string | undefined;
+      const filename = s3Key ? s3Key.split('/').pop() : file.originalname;
 
-    if (!(req.file as any).location) {
-      console.log('ERROR: No S3 location URL found in file object');
-      res.status(500).json({
-        success: false,
-        message: 'File upload failed - no S3 URL',
-        debug: { file: req.file }
-      });
-      return;
-    }
-
-    console.log('Creating database record...');
-    // Create photo record with S3 URL
-    const photo = await prisma.photo.create({
-      data: {
-        event_id: parseInt(eventId, 10),
-        filename: filename,
-        original_filename: req.file.originalname,
-        description: description || null,
-        caption: caption || null,
-        photo_type: photo_type || 'individual', // Default to 'individual' if not provided
-        file_size: req.file.size,
-        mime_type: req.file.mimetype,
-        s3_url: (req.file as any).location, // S3 URL from multer-s3
-        file_data: null // We're storing files in S3, not in database
-      },
-      select: {
-        photo_id: true,
-        filename: true,
-        original_filename: true,
-        description: true,
-        caption: true,
-        photo_type: true,
-        taken_date: true,
-        file_size: true,
-        mime_type: true,
-        s3_url: true,
-        created_at: true
+      if (!s3Key || !s3Url || !filename) {
+        console.log('ERROR: Missing S3 key/location for uploaded file', {
+          originalname: file.originalname,
+          s3Key,
+          s3Url
+        });
+        res.status(500).json({
+          success: false,
+          message: 'File upload failed - missing S3 location',
+          debug: { file: { originalname: file.originalname, s3Key, s3Url } }
+        });
+        return;
       }
-    });
 
-    console.log('Photo created successfully:', photo);
+      const photo = await prisma.photo.create({
+        data: {
+          event_id: parseInt(eventId, 10),
+          filename,
+          original_filename: file.originalname,
+          description: description || null,
+          caption: caption || null,
+          photo_type: photo_type || 'individual',
+          file_size: file.size,
+          mime_type: file.mimetype,
+          s3_url: s3Url,
+          file_data: null
+        },
+        select: photoSelect
+      });
+
+      createdPhotos.push(photo);
+    }
+
+    console.log(`Created ${createdPhotos.length} photo record(s)`);
     console.log('=== PHOTO UPLOAD DEBUG END ===');
 
+    const isSingle = createdPhotos.length === 1;
     res.status(201).json({
       success: true,
-      data: { photo },
-      message: 'Photo uploaded successfully'
+      data: isSingle
+        ? { photo: createdPhotos[0], photos: createdPhotos }
+        : { photos: createdPhotos },
+      message: isSingle
+        ? 'Photo uploaded successfully'
+        : `${createdPhotos.length} photos uploaded successfully`
     });
   } catch (error) {
     console.error('=== PHOTO UPLOAD ERROR ===');
@@ -258,12 +266,7 @@ export const uploadEventPhoto = async (req: Request, res: Response): Promise<voi
     console.error('Request details:', {
       params: req.params,
       body: req.body,
-      file: req.file ? {
-        filename: req.file.filename,
-        originalname: req.file.originalname,
-        size: req.file.size,
-        mimetype: req.file.mimetype
-      } : null
+      fileCount: getUploadedPhotoFiles(req).length
     });
     console.error('=== END PHOTO UPLOAD ERROR ===');
 
