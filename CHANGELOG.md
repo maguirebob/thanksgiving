@@ -2,6 +2,10 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.29] - 2026-11-30
+
+- Fix PDF recipe extract/preview failing with "DOMMatrix is not defined"
+- Pin pdf-parse to Node-compatible v1.1.1 for server-side text extraction
 ## [3.1.28] - 2026-11-29
 
 - Add Recipes tab with year PDF booklet and assisted PDF import

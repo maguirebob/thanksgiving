@@ -15,27 +15,13 @@ const INGREDIENTS_HEADER = /^ingredients?\s*:?\s*$/i;
 const INSTRUCTIONS_HEADER = /^(instructions?|directions?|method|preparation|steps)\s*:?\s*$/i;
 
 /**
- * Extract text from a PDF buffer using pdf-parse v2.
+ * Extract text from a PDF buffer using pdf-parse (Node-compatible v1 API).
  */
 export async function extractPdfText(buffer: Buffer): Promise<string> {
-  // pdf-parse v2 exports PDFParse class (CJS require)
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { PDFParse } = require('pdf-parse') as {
-    PDFParse: new (options: { data: Uint8Array }) => {
-      getText: () => Promise<{ text: string }>;
-      destroy?: () => Promise<void>;
-    };
-  };
-
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
-  try {
-    const result = await parser.getText();
-    return (result.text || '').replace(/\r\n/g, '\n').trim();
-  } finally {
-    if (typeof parser.destroy === 'function') {
-      await parser.destroy();
-    }
-  }
+  const pdfParse = require('pdf-parse') as (data: Buffer) => Promise<{ text: string }>;
+  const result = await pdfParse(buffer);
+  return (result.text || '').replace(/\r\n/g, '\n').trim();
 }
 
 /**
