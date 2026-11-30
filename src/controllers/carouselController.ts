@@ -22,7 +22,127 @@ export interface CarouselPhoto {
     location: string | null;
   } | null;
   previewUrl: string | null;
-  type: 'photo' | 'menu'; // Add type to distinguish between photos and menus
+  type: 'photo' | 'menu' | 'blog';
+}
+
+/**
+ * Normalize a stored blog image value into a carousel preview URL + filename.
+ * Blog posts store paths like `/api/blog-images/<filename>/preview`.
+ */
+function normalizeBlogImageRef(imageRef: string | null | undefined): { previewUrl: string; filename: string } | null {
+  if (!imageRef || !imageRef.trim()) {
+    return null;
+  }
+
+  const trimmed = imageRef.trim();
+  const apiMatch = trimmed.match(/\/api\/blog-images\/([^/?#]+)\/preview/);
+  if (apiMatch?.[1]) {
+    return {
+      filename: apiMatch[1],
+      previewUrl: `/api/blog-images/${apiMatch[1]}/preview`
+    };
+  }
+
+  // Fallback: treat as a raw filename or S3 key basename
+  const filename = trimmed.includes('/') ? trimmed.split('/').pop() || trimmed : trimmed;
+  if (!filename) {
+    return null;
+  }
+
+  return {
+    filename,
+    previewUrl: `/api/blog-images/${filename}/preview`
+  };
+}
+
+/**
+ * Collect featured + additional blog images as carousel items.
+ */
+async function getBlogCarouselImages(): Promise<CarouselPhoto[]> {
+  const blogPosts = await prisma.blogPost.findMany({
+    where: {
+      OR: [
+        { featured_image: { not: null } },
+        { images: { isEmpty: false } }
+      ]
+    },
+    select: {
+      blog_post_id: true,
+      title: true,
+      featured_image: true,
+      images: true,
+      published_at: true,
+      created_at: true,
+      event: {
+        select: {
+          event_id: true,
+          event_name: true,
+          event_date: true,
+          event_location: true
+        }
+      }
+    },
+    orderBy: {
+      created_at: 'desc'
+    }
+  });
+
+  const items: CarouselPhoto[] = [];
+
+  for (const post of blogPosts) {
+    const event = post.event
+      ? {
+          id: post.event.event_id,
+          name: post.event.event_name,
+          date: post.event.event_date,
+          location: post.event.event_location
+        }
+      : null;
+
+    const takenDate = post.published_at || post.created_at;
+    const imageRefs: Array<{ ref: string; label: string; index: number }> = [];
+
+    if (post.featured_image) {
+      imageRefs.push({ ref: post.featured_image, label: post.title, index: 0 });
+    }
+
+    (post.images || []).forEach((imageRef, idx) => {
+      // Skip duplicates of featured image if it was also stored in images[]
+      if (post.featured_image && imageRef === post.featured_image) {
+        return;
+      }
+      imageRefs.push({
+        ref: imageRef,
+        label: `${post.title} — photo ${idx + 1}`,
+        index: idx + 1
+      });
+    });
+
+    for (const image of imageRefs) {
+      const normalized = normalizeBlogImageRef(image.ref);
+      if (!normalized) {
+        continue;
+      }
+
+      items.push({
+        id: 200000 + post.blog_post_id * 100 + image.index,
+        filename: normalized.filename,
+        originalFilename: normalized.filename,
+        description: null,
+        caption: image.label,
+        fileSize: null,
+        mimeType: 'image/jpeg',
+        s3Url: null,
+        takenDate,
+        createdAt: post.created_at,
+        event,
+        previewUrl: normalized.previewUrl,
+        type: 'blog'
+      });
+    }
+  }
+
+  return items;
 }
 
 export interface CarouselMetadata {
@@ -124,58 +244,95 @@ export const getCarouselPhotos = async (req: Request, res: Response): Promise<vo
       type: 'photo' as const
     }));
 
-    // Get random menu images to intersperse every 5 photos
-    const menuEvents = await prisma.event.findMany({
-      where: {
-        menu_image_s3_url: { not: null }
-      },
-      select: {
-        event_id: true,
-        event_name: true,
-        event_date: true,
-        event_location: true,
-        menu_image_filename: true,
-        menu_image_s3_url: true
-      },
-      orderBy: {
-        event_date: 'desc'
-      }
-    });
+    // Get menu images and blog images to intersperse with event photos
+    const [menuEvents, blogImages] = await Promise.all([
+      prisma.event.findMany({
+        where: {
+          menu_image_s3_url: { not: null }
+        },
+        select: {
+          event_id: true,
+          event_name: true,
+          event_date: true,
+          event_location: true,
+          menu_image_filename: true,
+          menu_image_s3_url: true
+        },
+        orderBy: {
+          event_date: 'desc'
+        }
+      }),
+      getBlogCarouselImages()
+    ]);
 
-    // Intersperse menu images every 5 photos
-    const mixedItems: CarouselPhoto[] = [];
-    
-    for (let i = 0; i < transformedPhotos.length; i++) {
-      // Add the photo
-      const photo = transformedPhotos[i];
-      if (photo) {
-        mixedItems.push(photo);
+    // Spread blog images across photo pages so each appears once over the full carousel
+    const totalPhotoPages = Math.max(1, Math.ceil(totalCount / limit));
+    const blogPerPage = Math.ceil(blogImages.length / totalPhotoPages) || 0;
+    const blogStart = (page - 1) * blogPerPage;
+    const pageBlogImages = blogImages.slice(blogStart, blogStart + blogPerPage);
+
+    // Evenly interleave this page's blog images into the photo list
+    const photosWithBlogs: CarouselPhoto[] = [];
+    if (transformedPhotos.length === 0) {
+      photosWithBlogs.push(...pageBlogImages);
+    } else if (pageBlogImages.length === 0) {
+      photosWithBlogs.push(...transformedPhotos);
+    } else {
+      const step = transformedPhotos.length / (pageBlogImages.length + 1);
+      let blogIdx = 0;
+      for (let i = 0; i < transformedPhotos.length; i++) {
+        const photo = transformedPhotos[i];
+        if (photo) {
+          photosWithBlogs.push(photo);
+        }
+        if (blogIdx < pageBlogImages.length && (i + 1) >= Math.round((blogIdx + 1) * step)) {
+          const blogItem = pageBlogImages[blogIdx];
+          if (blogItem) {
+            photosWithBlogs.push(blogItem);
+          }
+          blogIdx += 1;
+        }
       }
-      
-      // Every 5 photos, add a random menu (if available)
-      if ((i + 1) % 5 === 0 && menuEvents.length > 0) {
-        const randomMenu = menuEvents[Math.floor(Math.random() * menuEvents.length)];
-        if (randomMenu) {
-          mixedItems.push({
-            id: randomMenu.event_id + 100000, // Offset to avoid ID conflicts
-            filename: randomMenu.menu_image_filename || '',
-            originalFilename: randomMenu.menu_image_filename,
-            description: null,
-            caption: `${randomMenu.event_name} Menu`,
-            fileSize: null,
-            mimeType: 'image/jpeg', // Assume JPEG for menu images
-            s3Url: randomMenu.menu_image_s3_url,
-            takenDate: randomMenu.event_date,
-            createdAt: randomMenu.event_date,
-            event: {
-              id: randomMenu.event_id,
-              name: randomMenu.event_name,
-              date: randomMenu.event_date,
-              location: randomMenu.event_location
-            },
-            previewUrl: `/api/v1/menu-images/${randomMenu.event_id}`,
-            type: 'menu' as const
-          });
+      while (blogIdx < pageBlogImages.length) {
+        const blogItem = pageBlogImages[blogIdx];
+        if (blogItem) {
+          photosWithBlogs.push(blogItem);
+        }
+        blogIdx += 1;
+      }
+    }
+
+    // Intersperse random menu images every 5 event photos within the mixed stream
+    const mixedItems: CarouselPhoto[] = [];
+    let eventPhotoCount = 0;
+    for (const item of photosWithBlogs) {
+      mixedItems.push(item);
+      if (item.type === 'photo') {
+        eventPhotoCount += 1;
+        if (eventPhotoCount % 5 === 0 && menuEvents.length > 0) {
+          const randomMenu = menuEvents[Math.floor(Math.random() * menuEvents.length)];
+          if (randomMenu) {
+            mixedItems.push({
+              id: randomMenu.event_id + 100000, // Offset to avoid ID conflicts
+              filename: randomMenu.menu_image_filename || '',
+              originalFilename: randomMenu.menu_image_filename,
+              description: null,
+              caption: `${randomMenu.event_name} Menu`,
+              fileSize: null,
+              mimeType: 'image/jpeg',
+              s3Url: randomMenu.menu_image_s3_url,
+              takenDate: randomMenu.event_date,
+              createdAt: randomMenu.event_date,
+              event: {
+                id: randomMenu.event_id,
+                name: randomMenu.event_name,
+                date: randomMenu.event_date,
+                location: randomMenu.event_location
+              },
+              previewUrl: `/api/v1/menu-images/${randomMenu.event_id}`,
+              type: 'menu' as const
+            });
+          }
         }
       }
     }

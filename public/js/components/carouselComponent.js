@@ -220,14 +220,16 @@ class PhotoCarousel {
       this.currentPhoto.src = imageUrl;
       this.currentPhoto.alt = photo.caption || photo.originalFilename || 'Photo';
 
-      // Update photo information - show different titles for photos vs menus
+      // Update photo information - show different titles for photos vs menus vs blogs
+      this.currentPhoto.classList.remove('menu-image', 'blog-image');
       if (photo.type === 'menu') {
         this.photoTitle.textContent = photo.caption || 'Menu';
-        // Add a special class for menu images
         this.currentPhoto.classList.add('menu-image');
+      } else if (photo.type === 'blog') {
+        this.photoTitle.textContent = photo.caption || 'Blog photo';
+        this.currentPhoto.classList.add('blog-image');
       } else {
         this.photoTitle.textContent = photo.caption || photo.originalFilename || 'Untitled Photo';
-        this.currentPhoto.classList.remove('menu-image');
       }
 
       // Apply Ken Burns effect after image loads
