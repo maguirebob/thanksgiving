@@ -2,6 +2,9 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.30] - 2026-11-30
+
+- Add ability for admins to change an existing year's menu photo from the menu detail page
 ## [3.1.29] - 2026-11-30
 
 - Fix PDF recipe extract/preview failing with "DOMMatrix is not defined"

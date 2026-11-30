@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { uploadSingleMenu, handleUploadError } from '../middleware/s3Upload';
 import { validateMenuCreation, sanitizeMenuData } from '../middleware/menuValidation';
+import { requireAuthApi } from '../middleware/auth';
 import s3Service from '../services/s3Service';
 
 const router = Router();
@@ -427,6 +428,83 @@ router.delete('/events/:id', async (req: Request, res: Response) => {
     });
   }
 });
+
+/**
+ * Replace menu image for an existing event
+ * PUT /api/v1/events/:id/menu-image
+ */
+router.put(
+  '/events/:id/menu-image',
+  requireAuthApi,
+  uploadSingleMenu,
+  handleUploadError,
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const eventId = parseInt(req.params['id'] || '', 10);
+      if (isNaN(eventId)) {
+        res.status(400).json({ success: false, message: 'Invalid event ID' });
+        return;
+      }
+
+      if (!req.file) {
+        res.status(400).json({ success: false, message: 'No menu image file provided' });
+        return;
+      }
+
+      const existingEvent = await prisma.event.findUnique({
+        where: { event_id: eventId }
+      });
+
+      if (!existingEvent) {
+        res.status(404).json({ success: false, message: 'Event not found' });
+        return;
+      }
+
+      const s3Key = (req.file as any).key as string | undefined;
+      const s3Url = (req.file as any).location as string | undefined;
+      if (!s3Key || !s3Url) {
+        res.status(500).json({ success: false, message: 'File upload failed - missing S3 location' });
+        return;
+      }
+
+      const filename = s3Key.split('/').pop() || req.file.originalname;
+      const previousKey = existingEvent.menu_image_filename
+        ? `menus/${existingEvent.menu_image_filename}`
+        : null;
+
+      // Best-effort cleanup of previous menu image
+      if (previousKey && previousKey !== s3Key) {
+        try {
+          await s3Service.deleteFile(previousKey);
+        } catch (cleanupError) {
+          console.warn('Failed to delete previous menu image from S3:', cleanupError);
+        }
+      }
+
+      const updatedEvent = await prisma.event.update({
+        where: { event_id: eventId },
+        data: {
+          menu_image_filename: filename,
+          menu_image_s3_url: s3Url
+        }
+      });
+
+      res.json({
+        success: true,
+        message: 'Menu image updated successfully',
+        event: {
+          id: updatedEvent.event_id,
+          menu_image_filename: updatedEvent.menu_image_filename,
+          menu_image_s3_url: updatedEvent.menu_image_s3_url,
+          menu_image_url: `/api/v1/menu-images/${updatedEvent.event_id}`
+        }
+      });
+    } catch (error) {
+      console.error('Error updating menu image:', error);
+      res.status(500).json({ success: false, message: 'Internal server error' });
+    }
+  }
+);
 
 /**
  * Serve menu image file

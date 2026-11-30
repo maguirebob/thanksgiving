@@ -20,11 +20,21 @@
                          style="max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; cursor: zoom-in; transition: transform 0.3s ease;"
                      onerror="this.src='/images/placeholder-menu.jpg'"
                      onclick="toggleZoom()">
+
+                    <% if (typeof user !== 'undefined' && user && user.role === 'admin') { %>
+                    <div class="menu-image-admin-controls" style="position: absolute; bottom: 1rem; right: 1rem; z-index: 2;">
+                        <input type="file" id="menuImageReplaceInput" accept="image/jpeg,image/jpg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp" style="display: none;">
+                        <button type="button" class="btn btn-sm btn-dark" id="changeMenuPhotoBtn" title="Change menu photo">
+                            <i class="fas fa-camera me-1"></i>Change photo
+                        </button>
+                    </div>
+                    <% } %>
                 
                 <!-- Zoom overlay -->
                 <div id="zoomOverlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); z-index: 9999; display: none; align-items: center; justify-content: center; cursor: zoom-out;" onclick="toggleZoom()">
                         <img src="<%= event.menu_image_url %>" 
                              alt="<%= event.event_name %>" 
+                         id="menuImageZoom"
                          style="max-width: 90%; max-height: 90%; object-fit: contain; border-radius: 8px;"
                          onerror="this.src='/images/placeholder-menu.jpg'">
                     </div>
@@ -238,6 +248,67 @@ function downloadImage() {
     link.click();
     document.body.removeChild(link);
 }
+
+// Admin: replace menu photo
+(function initChangeMenuPhoto() {
+    const changeBtn = document.getElementById('changeMenuPhotoBtn');
+    const fileInput = document.getElementById('menuImageReplaceInput');
+    if (!changeBtn || !fileInput) return;
+
+    changeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+    });
+
+    fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+
+        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+            alert('Please choose a JPEG, PNG, GIF, or WEBP image.');
+            fileInput.value = '';
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            alert('Image must be 10MB or smaller.');
+            fileInput.value = '';
+            return;
+        }
+
+        const originalLabel = changeBtn.innerHTML;
+        changeBtn.disabled = true;
+        changeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Uploading...';
+
+        try {
+            const formData = new FormData();
+            formData.append('menu_image', file);
+
+            const response = await fetch(`/api/v1/events/<%= eventId %>/menu-image`, {
+                method: 'PUT',
+                body: formData,
+                credentials: 'same-origin'
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || 'Failed to update menu photo');
+            }
+
+            const cacheBustUrl = `${result.event.menu_image_url}?t=${Date.now()}`;
+            const menuImg = document.getElementById('menuImage');
+            const zoomImg = document.getElementById('menuImageZoom');
+            if (menuImg) menuImg.src = cacheBustUrl;
+            if (zoomImg) zoomImg.src = cacheBustUrl;
+        } catch (error) {
+            console.error('Menu photo update failed:', error);
+            alert(error.message || 'Failed to update menu photo. Please try again.');
+        } finally {
+            changeBtn.disabled = false;
+            changeBtn.innerHTML = originalLabel;
+            fileInput.value = '';
+        }
+    });
+})();
 
 // Close zoom overlay with Escape key
 document.addEventListener('keydown', function(event) {
