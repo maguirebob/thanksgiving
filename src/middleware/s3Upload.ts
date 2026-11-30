@@ -30,7 +30,7 @@ const s3Storage = multerS3({
     let uploadPath = 'uploads';
     if (file.fieldname === 'menu_image') {
       uploadPath = 'menus';
-    } else if (file.fieldname === 'photo') {
+    } else if (file.fieldname === 'photo' || file.fieldname === 'photos') {
       uploadPath = 'photos';
     } else if (file.fieldname === 'recipe_image') {
       uploadPath = 'recipes';

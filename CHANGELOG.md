@@ -2,6 +2,10 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.33] - 2026-11-30
+
+- Fix multi/single photo uploads not displaying (photos field was stored under uploads/)
+- Serve photo files using the stored S3 URL key so already-uploaded misplaced images still show
 ## [3.1.32] - 2026-11-30
 
 - Allow uploading multiple event photos at once (up to 25)

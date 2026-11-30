@@ -568,6 +568,24 @@ export const searchPhotos = async (req: Request, res: Response): Promise<void> =
 };
 
 /**
+ * Derive an S3 object key from a stored URL, falling back to photos/<filename>.
+ * Handles legacy multi-uploads that landed under uploads/ instead of photos/.
+ */
+function resolvePhotoS3Key(photo: { filename: string; s3_url: string | null }): string {
+  if (photo.s3_url) {
+    try {
+      const pathname = new URL(photo.s3_url).pathname.replace(/^\/+/, '');
+      if (pathname) {
+        return decodeURIComponent(pathname);
+      }
+    } catch {
+      // Fall through to filename-based key
+    }
+  }
+  return `photos/${photo.filename}`;
+}
+
+/**
  * Serve photo file
  * GET /api/photos/:photoId/file
  */
@@ -600,9 +618,9 @@ export const servePhotoFile = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    // Always generate signed URL for S3 access (more secure)
+    // Prefer the key from s3_url so misplaced uploads (e.g. uploads/) still display
     try {
-      const s3Key = `photos/${photo.filename}`;
+      const s3Key = resolvePhotoS3Key(photo);
       const signedUrl = await s3Service.getSignedUrl(s3Key, 3600); // 1 hour expiry
       res.redirect(signedUrl);
     } catch (s3Error) {
