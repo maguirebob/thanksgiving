@@ -103,6 +103,32 @@ class S3Service {
   }
 
   /**
+   * Download a file from S3 as a Buffer
+   * @param key - S3 object key
+   * @returns Promise<Buffer>
+   */
+  async getFileBuffer(key: string): Promise<Buffer> {
+    try {
+      const command = new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: key
+      });
+
+      const response = await this.s3Client.send(command);
+      const body = response.Body;
+      if (!body) {
+        throw new Error('Empty S3 object body');
+      }
+
+      const bytes = await body.transformToByteArray();
+      return Buffer.from(bytes);
+    } catch (error) {
+      logger.error('Error downloading file from S3:', error);
+      throw new Error(`Failed to download file from S3: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
    * Delete a file from S3
    * @param key - S3 object key
    * @returns Promise<void>

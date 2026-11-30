@@ -34,6 +34,8 @@ const s3Storage = multerS3({
       uploadPath = 'photos';
     } else if (file.fieldname === 'recipe_image') {
       uploadPath = 'recipes';
+    } else if (file.fieldname === 'recipe_pdf') {
+      uploadPath = 'recipe-pdfs';
     } else if (file.fieldname === 'blog_image' || file.fieldname === 'blog_images') {
       uploadPath = 'blogs';
     }
@@ -94,6 +96,35 @@ export const uploadSingleMenu = s3Upload.single('menu_image');
  * Middleware for single recipe image upload
  */
 export const uploadSingleRecipe = s3Upload.single('recipe_image');
+
+/**
+ * File filter for recipe PDF uploads
+ */
+const pdfFileFilter = (_req: any, file: Express.Multer.File, cb: Function) => {
+  const isPdfExt = path.extname(file.originalname).toLowerCase() === '.pdf';
+  const isPdfMime = file.mimetype === 'application/pdf';
+
+  if (isPdfExt && isPdfMime) {
+    return cb(null, true);
+  }
+  cb(new Error('Only PDF files are allowed'));
+};
+
+/**
+ * Multer configuration for recipe PDF uploads to S3
+ */
+const s3PdfUpload = multer({
+  storage: s3Storage,
+  limits: {
+    fileSize: 20 * 1024 * 1024, // 20MB for recipe booklets
+  },
+  fileFilter: pdfFileFilter
+});
+
+/**
+ * Middleware for year recipe PDF upload
+ */
+export const uploadSingleRecipePdf = s3PdfUpload.single('recipe_pdf');
 
 /**
  * Middleware for single blog image upload
@@ -182,6 +213,22 @@ export const handleUploadError = (error: any, req: any, res: any, _next: any) =>
       success: false,
       message: 'Only image files are allowed (JPEG, JPG, PNG, GIF, WEBP)',
       debug: { errorMessage: error.message }
+    });
+  }
+
+  if (error.message === 'Only PDF files are allowed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Only PDF files are allowed',
+      debug: { errorMessage: error.message }
+    });
+  }
+
+  if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' && req.file?.fieldname === 'recipe_pdf') {
+    return res.status(400).json({
+      success: false,
+      message: 'PDF too large. Maximum size is 20MB.',
+      debug: { errorCode: error.code, errorMessage: error.message }
     });
   }
   

@@ -52,6 +52,18 @@ module.exports = {
       },
       setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
       testTimeout: 10000,
+    },
+    {
+      displayName: 'unit-no-db',
+      preset: 'ts-jest',
+      testEnvironment: 'node',
+      testMatch: [
+        '<rootDir>/tests/unit/**/*.test.ts'
+      ],
+      transform: {
+        '^.+\\.ts$': 'ts-jest',
+      },
+      testTimeout: 10000,
     }
   ]
 };

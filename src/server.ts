@@ -20,6 +20,7 @@ import carouselRoutes from './routes/carouselRoutes';
 import journalRoutes from './routes/journalRoutes';
 import photoTypeRoutes from './routes/photoTypeRoutes';
 import scrapbookRoutes from './routes/scrapbookRoutes';
+import recipeRoutes from './routes/recipeRoutes';
 import { addUserToLocals, requireAuth, requireAdmin } from './middleware/auth';
 
 const app = express();
@@ -259,7 +260,7 @@ app.get('/health', (_req, res) => {
       status: 'OK', 
       timestamp: new Date().toISOString(),
       environment: process.env['NODE_ENV'] || 'unknown',
-      version: '3.1.27'
+      version: '3.1.28'
     });
   } catch (error) {
     logger.error('Health check error:', error);
@@ -276,7 +277,7 @@ app.get('/api/v1/version/display', (_req, res) => {
   res.json({
     success: true,
     data: {
-      version: '3.1.27',
+      version: '3.1.28',
       environment: config.getConfig().nodeEnv,
       buildDate: new Date().toISOString()
     }
@@ -768,6 +769,7 @@ app.use('/admin', adminRoutes);
 // API routes
 app.use('/api', photoRoutes);
 app.use('/api', blogRoutes);
+app.use('/api', recipeRoutes);
 app.use('/api/v1', eventRoutes);
 app.use('/api/carousel', carouselRoutes);
 // Add debugging middleware for journal routes

@@ -2,6 +2,10 @@
 
 All notable changes to the Thanksgiving Menu Collection will be documented in this file.
 
+## [3.1.28] - 2026-11-29
+
+- Add Recipes tab with year PDF booklet and assisted PDF import
+- Upload/view/download a recipe PDF per event, extract draft recipes for review, and save individual recipe cards
 ## [3.1.27] - 2026-11-29
 
 - Fix typo in Story Behind the Tradition
