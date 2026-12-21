@@ -874,7 +874,7 @@ $(function() {
     
     let html = '<div class="blog-images-container">';
     images.forEach(imageUrl => {
-      html += `<img src="${imageUrl}" alt="Blog Image" class="blog-image">`;
+      html += `<img src="${imageUrl}" alt="Blog Image" class="scrapbook-image">`;
     });
     html += '</div>';
     
