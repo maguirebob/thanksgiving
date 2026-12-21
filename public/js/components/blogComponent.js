@@ -282,13 +282,13 @@ class BlogComponent {
                                     <img src="${post.featured_image}" class="blog-thumbnail" 
                                          style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: pointer;" 
                                          alt="Featured image" title="Click to view full size"
-                                         onclick="blogComponent.viewImageModal('${post.featured_image}', '${post.title} - Featured Image')">
+                                         onclick="window.blogComponent.viewImageModal('${post.featured_image}', '${post.title} - Featured Image')">
                                 ` : ''}
                                 ${post.images && Array.isArray(post.images) && post.images.length > 0 ? post.images.map((img, index) => `
                                     <img src="${img}" class="blog-thumbnail" 
                                          style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: pointer;" 
                                          alt="Additional image" title="Click to view full size"
-                                         onclick="blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
+                                         onclick="window.blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
                                 `).join('') : ''}
                             </div>
                         </div>
@@ -493,24 +493,24 @@ class BlogComponent {
 
         const modalHTML = `
             <div class="modal fade" id="blogViewerModal" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-xl">
+                <div class="modal-dialog modal-xl modal-dialog-scrollable">
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title">${post.title}</h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                         </div>
-                        <div class="modal-body">
+                        <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
                             ${allImages.length > 0 ? `
                                 <div class="blog-images-gallery mb-4">
                                     ${allImages.length === 1 ? `
-                                        <img src="${allImages[0]}" class="img-fluid rounded" alt="${post.title}" style="max-height: 400px; cursor: pointer;" onclick="blogComponent.viewImageModal('${allImages[0]}', '${post.title}')">
+                                        <img src="${allImages[0]}" class="img-fluid rounded" alt="${post.title}" style="max-height: 400px; cursor: pointer;" onclick="window.blogComponent.viewImageModal('${allImages[0]}', '${post.title}')">
                                     ` : `
                                         <div class="row g-2">
                                             ${allImages.map((img, index) => `
                                                 <div class="col-md-${index === 0 ? '12' : '4'}">
                                                     <img src="${img}" class="img-fluid rounded" alt="${post.title} - Image ${index + 1}" 
                                                          style="width: 100%; height: ${index === 0 ? '300px' : '150px'}; object-fit: cover; cursor: pointer;"
-                                                         onclick="blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
+                                                         onclick="window.blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
                                                 </div>
                                             `).join('')}
                                         </div>
