@@ -486,6 +486,11 @@ class BlogComponent {
         const post = this.blogPosts.find(p => p.blog_post_id == blogPostId);
         if (!post) return;
 
+        // Collect all images (featured + additional)
+        const allImages = [];
+        if (post.featured_image) allImages.push(post.featured_image);
+        if (post.images && Array.isArray(post.images)) allImages.push(...post.images);
+
         const modalHTML = `
             <div class="modal fade" id="blogViewerModal" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-xl">
@@ -495,8 +500,22 @@ class BlogComponent {
                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                         </div>
                         <div class="modal-body">
-                            ${post.featured_image ? `
-                                <img src="${post.featured_image}" class="img-fluid mb-3" alt="${post.title}">
+                            ${allImages.length > 0 ? `
+                                <div class="blog-images-gallery mb-4">
+                                    ${allImages.length === 1 ? `
+                                        <img src="${allImages[0]}" class="img-fluid rounded" alt="${post.title}" style="max-height: 400px; cursor: pointer;" onclick="blogComponent.viewImageModal('${allImages[0]}', '${post.title}')">
+                                    ` : `
+                                        <div class="row g-2">
+                                            ${allImages.map((img, index) => `
+                                                <div class="col-md-${index === 0 ? '12' : '4'}">
+                                                    <img src="${img}" class="img-fluid rounded" alt="${post.title} - Image ${index + 1}" 
+                                                         style="width: 100%; height: ${index === 0 ? '300px' : '150px'}; object-fit: cover; cursor: pointer;"
+                                                         onclick="blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    `}
+                                </div>
                             ` : ''}
                             <div class="blog-content">
                                 ${this.formatBlogContent(post.content)}
