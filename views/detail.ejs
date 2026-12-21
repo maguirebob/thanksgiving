@@ -1129,13 +1129,76 @@ async function loadSummaryBlog() {
             summaryTitle.innerHTML = `<i class="fas fa-newspaper me-2"></i>${blog.title}`;
         }
         
-        // Create HTML content for the summary blog - just text content
+        // Collect all images
+        const allImages = [];
+        if (blog.featured_image) allImages.push(blog.featured_image);
+        if (blog.images && Array.isArray(blog.images)) allImages.push(...blog.images);
+        
+        // Create HTML content for the summary blog
         let content = '';
+        
+        // Add images if present
+        if (allImages.length > 0) {
+            content += '<div class="summary-blog-images mb-3">';
+            if (allImages.length === 1) {
+                content += `<img src="${allImages[0]}" class="img-fluid rounded" alt="${blog.title}" style="max-height: 400px; cursor: pointer;" onclick="openImageModal('${allImages[0]}', '${blog.title.replace(/'/g, "\\'")}')">`;
+            } else {
+                content += '<div class="row g-2">';
+                allImages.forEach((img, index) => {
+                    const colClass = index === 0 ? 'col-12' : 'col-md-4';
+                    const height = index === 0 ? '300px' : '150px';
+                    content += `
+                        <div class="${colClass}">
+                            <img src="${img}" class="img-fluid rounded" alt="${blog.title} - Image ${index + 1}" 
+                                 style="width: 100%; height: ${height}; object-fit: cover; cursor: pointer;"
+                                 onclick="openImageModal('${img}', '${blog.title.replace(/'/g, "\\'")} - Image ${index + 1}')">
+                        </div>
+                    `;
+                });
+                content += '</div>';
+            }
+            content += '</div>';
+        }
         
         content += `<div class="summary-blog-text">${blog.content}</div>`;
         
         summaryContent.innerHTML = content;
         summarySection.style.display = 'block';
+    }
+    
+    // Helper function to open image in modal
+    function openImageModal(imageUrl, title) {
+        const modalHTML = `
+            <div class="modal fade" id="summaryImageModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">${title}</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body text-center">
+                            <img src="${imageUrl}" class="img-fluid" alt="${title}" style="max-height: 70vh; border-radius: 8px;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Remove existing modal if it exists
+        const existingModal = document.getElementById('summaryImageModal');
+        if (existingModal) existingModal.remove();
+        
+        // Add new modal to DOM
+        document.body.insertAdjacentHTML('beforeend', modalHTML);
+        
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('summaryImageModal'));
+        modal.show();
+        
+        // Clean up modal when hidden
+        document.getElementById('summaryImageModal').addEventListener('hidden.bs.modal', function() {
+            this.remove();
+        });
     }
 
 // Initialize everything when DOM is loaded
