@@ -265,11 +265,17 @@ class BlogComponent {
         blogPostsList.innerHTML = this.blogPosts.map(post => this.createBlogPostCard(post)).join('');
     }
 
+    escapeQuotes(str) {
+        if (!str) return '';
+        return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
     createBlogPostCard(post) {
         const contentPreview = this.truncateText(post.content, 150);
         const publishedDate = post.published_at ? new Date(post.published_at).toLocaleDateString() : 'Draft';
         const author = post.user ? `${post.user.first_name} ${post.user.last_name}` : 'Unknown Author';
         const statusBadge = this.getStatusBadge(post.status);
+        const safeTitle = this.escapeQuotes(post.title);
 
         return `
             <div class="col-md-6 mb-4">
@@ -282,13 +288,13 @@ class BlogComponent {
                                     <img src="${post.featured_image}" class="blog-thumbnail" 
                                          style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: pointer;" 
                                          alt="Featured image" title="Click to view full size"
-                                         onclick="window.blogComponent.viewImageModal('${post.featured_image}', '${post.title} - Featured Image')">
+                                         onclick="window.blogComponent.viewImageModal('${post.featured_image}', '${safeTitle} - Featured Image')">
                                 ` : ''}
                                 ${post.images && Array.isArray(post.images) && post.images.length > 0 ? post.images.map((img, index) => `
                                     <img src="${img}" class="blog-thumbnail" 
                                          style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1); cursor: pointer;" 
                                          alt="Additional image" title="Click to view full size"
-                                         onclick="window.blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
+                                         onclick="window.blogComponent.viewImageModal('${img}', '${safeTitle} - Image ${index + 1}')">
                                 `).join('') : ''}
                             </div>
                         </div>
@@ -490,6 +496,8 @@ class BlogComponent {
         const allImages = [];
         if (post.featured_image) allImages.push(post.featured_image);
         if (post.images && Array.isArray(post.images)) allImages.push(...post.images);
+        
+        const safeTitle = this.escapeQuotes(post.title);
 
         const modalHTML = `
             <div class="modal fade" id="blogViewerModal" tabindex="-1" aria-hidden="true">
@@ -503,14 +511,14 @@ class BlogComponent {
                             ${allImages.length > 0 ? `
                                 <div class="blog-images-gallery mb-4">
                                     ${allImages.length === 1 ? `
-                                        <img src="${allImages[0]}" class="img-fluid rounded" alt="${post.title}" style="max-height: 400px; cursor: pointer;" onclick="window.blogComponent.viewImageModal('${allImages[0]}', '${post.title}')">
+                                        <img src="${allImages[0]}" class="img-fluid rounded" alt="${post.title}" style="max-height: 400px; cursor: pointer;" onclick="window.blogComponent.viewImageModal('${allImages[0]}', '${safeTitle}')">
                                     ` : `
                                         <div class="row g-2">
                                             ${allImages.map((img, index) => `
                                                 <div class="col-md-${index === 0 ? '12' : '4'}">
                                                     <img src="${img}" class="img-fluid rounded" alt="${post.title} - Image ${index + 1}" 
                                                          style="width: 100%; height: ${index === 0 ? '300px' : '150px'}; object-fit: cover; cursor: pointer;"
-                                                         onclick="window.blogComponent.viewImageModal('${img}', '${post.title} - Image ${index + 1}')">
+                                                         onclick="window.blogComponent.viewImageModal('${img}', '${safeTitle} - Image ${index + 1}')">
                                                 </div>
                                             `).join('')}
                                         </div>
