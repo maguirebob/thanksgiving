@@ -118,7 +118,7 @@ model Recipe {
 model BlogPost {
   blog_post_id   Int       @id @default(autoincrement())
   event_id       Int
-  user_id        Int
+  user_id        Int?
   title          String    @db.VarChar(255)
   content        String
   excerpt        String?
@@ -130,7 +130,7 @@ model BlogPost {
   updated_at     DateTime  @updatedAt
   images         String[]
   event          Event     @relation(fields: [event_id], references: [event_id], onDelete: Cascade)
-  user           User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  user           User?     @relation(fields: [user_id], references: [user_id], onDelete: SetNull)
 
   @@map("BlogPosts")
 }

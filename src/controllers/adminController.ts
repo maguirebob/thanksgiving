@@ -185,7 +185,8 @@ export class AdminController {
         });
       }
 
-      // Delete user (cascade will handle related records)
+      // Delete user - content (blog posts, recipes) is preserved with user_id set to null
+      // Only sessions and password reset tokens are cascaded
       await prisma.user.delete({
         where: { user_id: parseInt(userId || '0') }
       });
